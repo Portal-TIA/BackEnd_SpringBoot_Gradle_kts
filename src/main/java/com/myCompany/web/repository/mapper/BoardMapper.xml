@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 인터페이스와 경로가 일치해야한다.-->
+<mapper namespace="com.cx.web.repository.mapper.BoardMapper">
+    <select id="findAll" resultType="com.cx.web.dto.BoardResponseDto">
+        SELECT id,
+        title,
+        content,
+        writer,
+        indate FROM
+        board ORDER BY id DESC
+    </select>
+<!--  엔티티 보다는 DTO를 보면서 작성하라  엔티티에서 해당 필드가 Long인지 Integer인지 확인해야 결과 매핑시 타입오류 방지-->
+    <select id="findById" parameterType="long" resultType="com.cx.web.dto.BoardResponseDto">
+            SELECT * FROM board WHERE id = #{id}
+    </select>
+</mapper>

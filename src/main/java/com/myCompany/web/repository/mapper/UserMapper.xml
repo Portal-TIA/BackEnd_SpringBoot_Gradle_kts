@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.cx.web.repository.mapper.UserMapper">
+
+<!-- 인터페이스 메서드와 매핑 -->
+    <insert id="save" parameterType="com.cx.web.dto.UserRequestDto">
+        INSERT INTO MAVEN_MEMBER (EMAIL, PASSWORD, NICKNAME, ADDRESS, PHONE_NUMBER)
+        VALUES (#{email}, #{password}, #{nickname}, #{address}, #{phoneNumber})
+    </insert>
+<!-- 인터페이스 메서드와 매핑 -->
+    <select id="loginUser" resultType="com.cx.web.dto.UserResponseDto">
+        SELECT 
+            EMAIL,
+            NICKNAME,
+            ADDRESS,
+            INDATE
+            PHONE_NUMBER AS phoneNumber
+        FROM MAVEN_MEMBER
+        WHERE EMAIL = #{email} AND PASSWORD = #{password}
+    </select>
+<!-- 인터페이스의 메서드 와 매핑 -->
+    <select id="existsByEmail" resultType="int">
+        SELECT COUNT(*)
+        FROM USER_ENTITY
+        WHERE EMAIL = #{email}
+    </select>
+
+<!--대문자 쓰는 이유 : 관습적으로 Mybatis에서는 대문자 사용 내가만든 데이터구나! RDBMS에서는 자동으로 변환해줌-->
+<!--DB 에서는 보통 PHONE_NUMBER 처럼 대문자와 _사용-->
+    <select id="findAll" resultType="com.cx.web.dto.UserResponseDto">
+        SELECT
+            EMAIL,
+            NICKNAME,
+            ADDRESS,
+            INDATE,
+            PHONE_NUMBER AS phoneNumber
+        FROM MAVEN_MEMBER
+    </select>
+
+    </mapper>
+        
+
+
+
