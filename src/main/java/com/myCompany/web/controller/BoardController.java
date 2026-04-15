@@ -3,23 +3,18 @@ package com.myCompany.web.controller;
 import java.io.IOException;
 import java.util.List;
 
-// 1. 스프링이 JSON 데이터를 BoardRequestDTO 객체로 만든다 @Valid를 발견하고, BoardRequestDto 안에 적힌 규칙(@NotEmpty 등)을 스캔
-// 2. 클라이언트에서 사용자가 입력한 데이터 (JSON , 폼데이터) 가 서버로 날아올때 그 데이터를 담는 DTO 에만 담는게 정석이다.
+import com.myCompany.web.converter.BoardConverter;
 import com.myCompany.web.entity.BoardEntity;
 import com.myCompany.web.service.CommentService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
-// @GetMapping  HTTP GET 요청을 처리하는 핸들러 메서드를 지정
-
-
-// @RequestParam HTTP 요청의 쿼리 파라미터 값을 컨트롤러 메서드의 파라미터로 바인딩
 import org.springframework.web.multipart.MultipartFile;
 import com.myCompany.web.dto.BoardRequestDto;
 import com.myCompany.web.dto.BoardResponseDto;
 import com.myCompany.web.dto.CommentRequestDto;
 import com.myCompany.web.dto.CommentResponseDto;
 import com.myCompany.web.service.BoardService;
-import lombok.RequiredArgsConstructor; // final 붙은 필드의 생성자 자동 생성
+import lombok.RequiredArgsConstructor;
 
 // @RestController = @Controller + @ResponseBody 응답할때 jackson을 호출해서 json으로 변환
 @RestController // 웹 요청 처리 및 JSON 응답 자동 생성
@@ -37,19 +32,12 @@ public class BoardController {
 	public List<BoardResponseDto> getBoardList(@RequestParam(required = false) String keyword) { // keyword : URL의 쿼리 스트링에서 오는 데이터
 		return service.getBoardlist(keyword);
 	}
-
 	// @Path Variable — URL 경로 자체에 데이터 포함
 	// 2. [ 상세 조회 ] Service 호출 -> 유효성 검사 -> DB CRUD -> DTO 리턴
 	@GetMapping("/{idx}") // 리소스 경로에 식별자를 넣어서 동적으로 URL에 정보를 담을 수 있다.
 	public BoardResponseDto getBoardDetail(@PathVariable("idx") int idx) { // URL에 숫자 45가 있으면 @PathVariable에 자동으로 매핑해 준다.
 		return service.getBoardDetail(idx);
-
-
 	}
-	// DB에서 여러 건의 데이터를 가져오면 하나의 객체가 아닌 여러 객체의 묶음이 필요.
-	// 즉 테이블의 행 1개 = Board 객체 1개, 이게 여러 개니까 List로 묶어서 반환하는 겁니다.
-	// @PathVariable을 사용하면 리소스 경로에 식별자를 넣어서 동적으로 URL에 정보를 담을 수 있다.
-
 	// [글 작성]
 	// @RequestBody 대신 @ModelAttribute 사용 ( 파일 + 문자열 이므로 객체로 받아야 한다. 단일 값 아님)
 	@PostMapping // 서버의 상태를 변경해달라는 요청
@@ -59,7 +47,7 @@ public class BoardController {
 	) throws IllegalStateException, IOException {
 
 		// DTO가 검사한 데이터를 원본 (Entity) 으로 변환해서 Service에 넘긴다.
-		BoardEntity board = requestDto.toEntity(); // 외부용 양식을 내부용 문서로 복사 리액트가 보낸 데이터를 그대로 DB에 넣는건 위험하다. 엔티티 변환
+		BoardEntity board = BoardConverter.toEntity(requestDto);
 		service.writeProcess(board, file); // 작업지시
 		return "success"; // 리액트한테 작업 완료 보고
 	} // 나중에 리액트에서 상태 코드에 따라 로직을 나누고 싶을 때는 ResponseEntity.ok("success")를 쓰는 게 표준입니다.
@@ -75,7 +63,6 @@ public class BoardController {
 	}
 
 	// 백엔드가 프론트엔드에게 보내는 수정작업이 끝났다는 응답 메시지.
-	// http 통신은 전화와 같다 리액트가 요청(Request)하면 스프링은 반드시 응답(Request) 해야한다. 리액트는 스프링이 던지는 문자열을 보고 다음 행동을 결정한다.
 	// @ParhVariable 데이터 위치 : URL경로
 	// 5. [글 삭제] 리액트의 api.delete(`/posts/${idx}`) 와 연결
 	@DeleteMapping("/{idx}")
@@ -159,3 +146,7 @@ public class BoardController {
 // 리액트에서 요청 : axios.get('/posts?keyword=apple')
 // 통신 결과: 브라우저 주소창에 http://localhost:8080/posts?keyword=apple이 입력된 것과 같습니다.
 //스프링의 동작: @RequestParam이라는 어노테이션이 URL의 ? 뒤에 붙은 keyword라는 이름을 찾아 그 값(apple)을 자바 변수 String keyword에 쏙 집어넣어 줍니다.
+
+// DB에서 여러 건의 데이터를 가져오면 하나의 객체가 아닌 여러 객체의 묶음이 필요.
+// 즉 테이블의 행 1개 = Board 객체 1개, 이게 여러 개니까 List로 묶어서 반환
+// @PathVariable을 사용하면 리소스 경로에 식별자를 넣어서 동적으로 URL에 정보를 담을 수 있다.

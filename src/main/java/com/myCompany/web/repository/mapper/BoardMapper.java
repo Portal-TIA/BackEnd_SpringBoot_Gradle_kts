@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;
 
-@Mapper // MyBatis가 이 인터페이스를 SQL과 연결하도록 인식 의도 정의
+@Mapper // MyBatis가 이 인터페이스를 SQL과 연결하도록 인식
 public interface BoardMapper {
 
     // 1. 게시글 전체 조회 (리맥트 게시판 목록용)

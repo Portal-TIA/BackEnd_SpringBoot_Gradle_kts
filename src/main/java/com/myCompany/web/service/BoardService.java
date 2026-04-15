@@ -1,127 +1,123 @@
 package com.myCompany.web.service;
 
+import com.myCompany.web.component.FileManager;
+import com.myCompany.web.converter.BoardConverter;
 import com.myCompany.web.dto.BoardRequestDto;
 import com.myCompany.web.dto.BoardResponseDto;
-import org.springframework.transaction.annotation.Transactional; // 자동으로 트랜잭션을 시작하고 커밋 또는 문제 발생시 롤백
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service; // Service 레이어
-import org.springframework.web.multipart.MultipartFile; // 파일 업로드 다운로드
-
 import com.myCompany.web.entity.BoardEntity;
 import com.myCompany.web.repository.jpa.BoardRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Date;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
-@RequiredArgsConstructor
+/**
+ * [게시판 비즈니스 로직]
+ * - 게시글 CRUD의 핵심 로직을 담당
+ * - Controller의 요청 DB 전달, 결과를 변환하여 반환
+ */
 @Service
+@RequiredArgsConstructor
 public class BoardService {
-	
+
     private final BoardRepository repository;
-
-    // 1. [글 작성] 파일 업로드
+    private final FileManager fileManager;
+    /**
+     * [게시글 작성]
+     * 1. 파일 업로드 처리 (UUID로 중복 방지)
+     * 2. 등록일자가 없으면 현재 시간으로 설정
+     * 3. DB에 저장
+     * 
+     * @Transactional: DB 작업이 하나라도 실패하면 전체 롤백
+     */
+    // 파일 저장
     @Transactional
-    public void writeProcess(BoardEntity board, MultipartFile file) throws IllegalStateException, IOException {
-// 작업을 하고 끝난다 DTO 리턴할 필요 없다.
-        // 1. 첨부 파일이 없는 경우
-        if(file == null || file.isEmpty()) {
-            board.setImage(null);
-        // 2. 첨부 파일이 있는 경우
-        } else {
-            String originalFileName = file.getOriginalFilename();
+    public void FileregisterBoard(BoardRequestDto requestDto, MultipartFile file) throws IOException {
 
-            // 저장 경로 지정
-            String uploadDir = "C:/upload/";
+        // 1. 파일 처리는 전담 매니저에게 위임 (결과로 경로만 받음)
+        String imagePath = fileManager.uploadFile(file);
 
-            // C드라이브에 upload 폴더가 실수로 지워져 있어도 에러가 나지 않도록 자동 생성
-            // 결과가 무시되었다  -> boolean 안전장치를 하나 더 마련하는게 어떤가? 제안if(!folder.exists())
-            // [ 버그 ]  : 폴더가 없으면 무조건 에러를 내고 정지하는 코드! 수정필요!
-            File folder = new File(uploadDir);
+        // 2. 엔티티 생성 (빌더패턴)
+        BoardEntity board = BoardEntity.builder()
+                .title(requestDto.title())
+                .content(requestDto.content())
+                .writer(requestDto.nickname())
+                .image(imagePath)
+                .build();
 
-            // 폴더가 존재하지 않는데 생성마저 실패했다면 에러 발생
-            // 예외처리인데 실패하면 스프링 서버가 다운되는게 아니다 이 작업 HTTP Request만 즉시 취소시킬 뿐이다.
-            // 침묵하는 에러를 말하는 에러로 변경 메서드에 @Transactional 붙어있다 RuntimeException를 하는 순간 트랜젝션을 롤백한다.
-            if (!folder.exists() && !folder.mkdirs()) {
-                throw new RuntimeException("업로드 폴더 생성할 수 없다!" + uploadDir);
-            }
-
-            // UUID (고유 아이디)  생성 및 파일명 조합
-            String uuid = UUID.randomUUID().toString();
-            String savedName = uuid + "_" + originalFileName;
-
-            // 물리적 파일 저장
-            File savedFile = new File(uploadDir, savedName);
-            file.transferTo(savedFile);
-
-            // 리액트 <img src="..." /> 태그에서 읽기위해  "/upload/"  웹 주소 경로 붙여서 DB 저장.
-            board.setImage("/upload/" + savedName);
-        }
-
-        // 작성일자 세팅 (DB에 기본값이 안 들어갈 경우를 대비한 안전장치)
-        if(board.getIndate() == null) {
-            board.setIndate(new Date());
-        }
+        // 3. DB 저장
         repository.save(board);
+        }// 이 로직은 잘못되었다 Service 코드가 뚱뚱해졌다! Converter에 책임을 분산하자
     }
 
-    // 2. [ 목록 조회 & 검색 ]
-    @Transactional(readOnly = true)// 데이터 변경 없이 읽기만 한다. 안정성 향상
+    /**
+     * [게시글 목록 조회]
+     * 1. keyword가 있으면 제목 검색, 없으면 전체 조회
+     * 2. Entity 리스트를 ResponseDto 리스트로 변환하여 반환
+     * 
+     * @Transactional(readOnly = true): 읽기 전용 - 성능 최적화, 더티 체크 방지
+     */
+    @Transactional(readOnly = true)
     public List<BoardResponseDto> getBoardlist(String keyword) {
-        List<BoardEntity> board;
+        // keyword가 있으면 제목 포함 검색, 없으면 전체 조회
+        List<BoardEntity> board = (keyword != null && !keyword.trim().isEmpty())
+            ? repository.findByTitleContaining(keyword)
+            : repository.findAll();
 
-            // 공백만 보낸건 아닌지 확인
-            if (keyword != null && !keyword.trim().isEmpty()) {
-                board = repository.findByTitleContaining(keyword);
-            } else {
-                board = repository.findAll(); // findAll() - board 테이블의 모든 행 가져온다.
-            }
+        // Entity → ResponseDto 변환하여 반환 (stream 사용)
+        return board.stream()
+            .map(BoardConverter::toResponseDto)
+            .toList();
+    }
 
-            // 응답시 Entity를 DTO로 변환하여 리턴
-            return board.stream()
-                    .map(BoardResponseDto::new) // :: 메서드 참조 연산자 메서드/생성자를 값으로 전달 이메서드를 값으로 써라
-                    .collect(Collectors.toList());
-        }
-// 3. [ 상세 조회 ] null 체크 if 문 사용 Optional 클래스 방식이 아님
+    /**
+     * [게시글 상세 조회]
+     * 1. idx로 DB에서 조회
+     * 2. 없으면 예외 발생 (게시글 없음)
+     * 3. ResponseDto로 변환하여 반환
+     */
     @Transactional(readOnly = true)
     public BoardResponseDto getBoardDetail(int idx) {
-        // DB 에서 조회 후 없으면 에러 발생 (안전망)
-        BoardEntity board = repository.findById(idx);
-
-        // orElseThrow() 대신 if 문으로 직접 null 체크
-        if (board == null) {
-            throw new IllegalArgumentException("해당 게시글이 존재하지 않습니다. idx: " + idx);
-        }
-        // DB에서 갓 꺼낸 객체 board를 프론트엔드 에게 보낼 BoardResponseDTO 에 집어넣는 과정 (DTO 변환)
-        return new BoardResponseDto(board);
+        // findById: Optional 반환 - 값이 없으면 예외 발생
+        BoardEntity board = repository.findById(idx)
+            .orElseThrow(() -> new IllegalArgumentException("해당 게시글이 존재하지 않습니다. idx: " + idx));
+        return BoardConverter.toResponseDto(board);
     }
-// 4. [ 글 수정 ] null 체크
+
+    /**
+     * [게시글 수정]
+     * 1. idx로 기존 게시글 조회
+     * 2. 제목과 내용만 변경 (작성자, 날짜는 유지)
+     * 3. JPA 더티 체킹으로 자동 업데이트
+     */
     @Transactional
     public void editBoard(int idx, BoardRequestDto requestDto) {
-        BoardEntity board = repository.findById(idx);
-
-        if (board == null) {
-            throw new IllegalArgumentException("해당 게시글이 존재하지 않습니다. idx: " + idx);
-        }
-        board.setTitle(requestDto.getTitle());
-        board.setContent(requestDto.getContent());
+        BoardEntity board = repository.findById(idx)
+            .orElseThrow(() -> new IllegalArgumentException("해당 게시글이 존재하지 않습니다. idx: " + idx));
+        // 변경할 필드만 set - JPA가 변경 감지하여 UPDATE 쿼리 자동 실행
+        board.setTitle(requestDto.title());
+        board.setContent(requestDto.content());
     }
-// 5. [ 글 삭제 ]
+
+    /**
+     * [게시글 삭제]
+     * 1. idx로 기존 게시글 조회
+     * 2. Repository의 delete 메서드로 삭제
+     */
     @Transactional
     public void deleteBoard(int idx) {
-    // 1. 대상이 있는지 확인
-        BoardEntity board = repository.findById(idx);
-
-        if (board == null) {
-            throw new IllegalArgumentException("해당 게시글이 존재하지 않습니다. idx: " + idx);
-        }
-
-    // 2. DB에서 삭제
+        BoardEntity board = repository.findById(idx)
+            .orElseThrow(() -> new IllegalArgumentException("해당 게시글이 존재하지 않습니다. idx: " + idx));
         repository.delete(board);
     }
 }
-// Service 계층에서 일어나는 일이니 HTTP 요청을 몰라야 한다.
-
+// 1. 파일제어 (C드라이브 폴더 생성) 인프라 책임 안짐
+// 2. 파일 경로가 인라인 하드코딩 되어있다.
+// 1.1 파일 전담 서비스 분리 FileService 클래스
+// 1.

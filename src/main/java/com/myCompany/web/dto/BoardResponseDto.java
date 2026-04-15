@@ -1,40 +1,41 @@
 package com.myCompany.web.dto;
+
 import com.myCompany.web.entity.BoardEntity;
-import lombok.Data; // @Getter, @Setter, @ToString, @EqualsAndHashCoded, @RequiredArgsConstructor와 @Value를 전부 합쳐놓은 어노테이션
-import lombok.NoArgsConstructor;
 
-//-------------------------------------------------------------------------------------------------------------
-// 서버 -> 프론트 응답 DTO ,Board 응답용 DTO
-// 프론트엔드가 원하는 이름표로 세팅
-// 서버에서 반환하는 응답 데이터 유효성 검사 어노테이션을 붙이면 혼선발생
-//-------------------------------------------------------------------------------------------------------------
-@Data
-@NoArgsConstructor // MyBatis가 객체를 생성하기 위해 반드시 필요
-public class BoardResponseDto {
-
-	private long id;
-	private String title;
-	private String content;
-	private String nickname; // 리액트를 위해 writer 대신 author
-	private String indate; // Date 객체 대신 다루기 쉬운 String
-	private String image;
-
-
-	// Entity를 매개변수로 받아서 DTO 완성하는 생성자
-	// 명시한 이유 : 데이터 형변환을 하는 비즈니스로직이 있다. Mapping 작업이 필요 @Data는 대입만 한다.
-	// 롬복의 자동 생성자는 데이터가 null이면 그냥 null을 넣는다 null체크 비즈니스 로직을 구현했으므로 명시적 작성
-	// JPA용 변환기 : JPA로 DB에서 가져온 Entity를 이 객체(DTO) 에 붙여넣기 위해 직접 만든 생성자
-	public BoardResponseDto(BoardEntity entity) {
-		this.id = (long) entity.getIdx(); // Lombok이 생성하는 메서드
-		this.title = entity.getTitle();
-		this.content = entity.getContent();
-		this.nickname = entity.getWriter();
-		this.image = entity.getImage();
-
-		// 서버에서 반환하는 데이터가 없을 때 null체크
-		// 내 DTO는 String 변수이지만 꺼내오는 곳 Entity의 가 String이 아니라서 형변환 필요
-		this.indate = (entity.getIndate() != null) ? entity.getIndate().toString() : "";
-	}	
+/**
+ * [클라이언트에게 반환하는 게시글 정보 DTO]
+ * - DB의 Entity를 클라이언트에 안전한 형태로 제공
+ * - 필드 이름 변경 (writer → nickname), 형식 변환 (Date → String)
+ */
+public record BoardResponseDto(
+    long id,         // DB의 idx를 클라이언트용 id로 변경
+    String title,    // 게시글 제목
+    String content,  // 게시글 내용
+    String nickname, // 작성자 (DB의 writer를 클라이언트에 맞게改名)
+    String indate,   // 작성일 (Date형을 String형으로 변환)
+    String image     // 이미지 파일명
+) {
+    /**
+     * [Entity → DTO 변환 메서드]
+     * 흐름: Controller → Service → Repository에서 가져온 Entity를
+     *       클라이언트에게 보내기 전 DTO로 변환
+     * 
+     * @param entity DB에서 조회한 원본 데이터
+     * @return 클라이언트에 반환할 안전한 데이터
+     */
+    // static 전역접근 : 상태가 없는 공통로직 특정 객체의 데이터가 없어도 입력값만 있으면 수행 가능
+       // static 메서드 : 위험하지 않다! 기능만 제공한다면
+        // 정적 팩토리 메서드 패턴
+    // 1. 이 메서드는 외부의 어떤 변수도 참조하지 않는다. 파라미터로 들어온 entity 라는 재료만 가지고 새로운 BoardResponseDto 객체를 생성하여 반환한다.
+    // 상태가 없는 기능이라 static 으로 만들어도 문제되지 않는다.
+    public static BoardResponseDto from(BoardEntity entity) {
+        return new BoardResponseDto(
+            entity.getIdx(),                                  // DB의 기본키 그대로 사용
+            entity.getTitle(),                                // 제목 그대로 가져옴
+            entity.getContent(),                              // 내용 그대로 가져옴
+            entity.getWriter(),                               // DB의 writer → 클라이언트의 nickname으로 변환
+            entity.getIndate() != null ? entity.getIndate().toString() : "", // Date → String 변환 (null 안전)
+            entity.getImage()                                 // 이미지 파일명 가져옴
+        );
+    }
 }
-// DTO 에는 BoardEntity를 받는 명시적 생성자만 있고 매개 변수가 없는 기본 생성자가 없다.
-// MyBatis는 DB에서 데이터를 가져와 DTO를 만들때, 먼저 빈 객체(기본 생성자) 를 생성한뒤 Setter나 Reflection으로 값을 채운다.

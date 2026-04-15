@@ -1,33 +1,36 @@
 package com.myCompany.web.dto;
 
-// 날짜 시간 데이터 전달용 및 JPA 매핑용 (날짜 저장) 레거시
-
-// java.time
 import com.myCompany.web.entity.CommentEntity;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 
-@Data // Getter 있어야 리액트로 JSON 변환이 가능하다.
-@NoArgsConstructor // MyBatis 에러 방지용 필수
-public class CommentResponseDto {
-
-	private Long email;
-	private Long boardId;
-	private String nickname;
-	private String content;
-	private String indate;
-
-	// JPA 용 변환
-	public CommentResponseDto(CommentEntity commentEntity) {
-		this.email = (long) commentEntity.getIdx();
-		this.nickname = commentEntity.getWriter();
-		this.content = commentEntity.getContent();
-		this.indate = (commentEntity.getIndate() != null) ? commentEntity.getIndate().toString() : "";
-		// 외래키 설정에 따라 entity.getBoard().getIdx() 등으로 boardId를 세팅이 가능하다.
-	}
+/**
+ * [클라이언트에게 반환하는 댓글 정보 DTO]
+ * - DB의 CommentEntity를 클라이언트에 안전한 형태로 제공
+ * - 연관된 Board 정보는 idx만 추출하여 반환 (무한 재귀 방지)
+ */
+public record CommentResponseDto(
+    Long idx,          // 댓글 번호 (DB의 idx)
+    Long boardId,     // 연결된 게시글 번호 (BoardEntity의 idx만 추출)
+    String nickname, // 댓글 작성자 (DB의 writer)
+    String content,   // 댓글 내용
+    String indate     // 작성일 (Date → String 변환)
+) {
+    /**
+     * [Entity → DTO 변환 메서드]
+     * - CommentEntity를 받아 필요한 데이터만 추출하여 DTO로 변환
+     * - boardId: 연관된 BoardEntity의 idx만 추출 (null 안전 처리)
+     * - indate: Date 객체를 String으로 변환 (null 안전 처리)
+     * 
+     * @param entity DB에서 조회한 댓글 원본 데이터
+     * @return 클라이언트에 반환할 댓글 정보
+     */
+    public static CommentResponseDto from(CommentEntity entity) {
+        return new CommentResponseDto(
+            (long) entity.getIdx(),                                              // 댓글 번호
+                // 삼항연산자의 반환값이 생성자의 인자로 전달된다.
+            entity.getBoard() != null ? (long) entity.getBoard().getIdx() : null, // 연관된 게시글 번호 (null 안전)
+            entity.getWriter(),                                                  // 댓글 작성자
+            entity.getContent(),                                                // 댓글 내용
+            entity.getIndate() != null ? entity.getIndate().toString() : ""      // 작성일 (null 안전)
+        );
+    }
 }
-// 1. MyBatis 에러 방지 기본 생성자가 없다.
-// MyBatis는 DB에서 댓글을 가져올때 무조건 빈 객체를 먼저 만들려고 시도한다. 그런데 빈 객체를 만들수 없으니 서버가 다운된다.
-// @NoArgsConstructor을 추가해서 MyBatis가 쓸 객체 보장
-
-
